@@ -49,7 +49,7 @@ export function PasscodeModal({
                 ยืนยันรหัสผ่าน
               </h2>
               <p className="text-xs text-slate-500">
-                กรุณากรอกรหัสผ่านก่อนบันทึกรายการโอน
+                กรุณากรอกรหัสผ่านเพื่อดำเนินการต่อ
               </p>
             </div>
           </div>

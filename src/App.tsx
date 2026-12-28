@@ -68,7 +68,12 @@ export function App() {
   const [editingRecord, setEditingRecord] = useState<DonationRecord | null>(null);
   const [preselectedMemberId, setPreselectedMemberId] = useState<string | undefined>(undefined);
   const [passcodeModalOpen, setPasscodeModalOpen] = useState(false);
-  const [pendingMemberIdForDonation, setPendingMemberIdForDonation] = useState<string | undefined>(undefined);
+  const [pendingProtectedAction, setPendingProtectedAction] = useState<(() => void) | null>(null);
+
+  const requirePasscode = (action: () => void) => {
+    setPendingProtectedAction(() => action);
+    setPasscodeModalOpen(true);
+  };
 
   const [memberModalOpen, setMemberModalOpen] = useState(false);
   const [editingMember, setEditingMember] = useState<Member | null>(null);
@@ -467,7 +472,7 @@ export function App() {
                     </h1>
                     <button
                       type="button"
-                      onClick={handleStartEditTitle}
+                      onClick={() => requirePasscode(handleStartEditTitle)}
                       title="แก้ไขชื่อกองทุน/กิจกรรม"
                       className="rounded-lg p-1 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
                     >
@@ -485,7 +490,7 @@ export function App() {
             <div className="flex flex-wrap items-center gap-2.5">
               <button
                 type="button"
-                onClick={() => setBackupModalOpen(true)}
+                onClick={() => requirePasscode(() => setBackupModalOpen(true))}
                 className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 shadow-2xs transition hover:bg-slate-50"
               >
                 <Database className="h-4 w-4 text-slate-500" />
@@ -493,10 +498,13 @@ export function App() {
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  setPendingMemberIdForDonation(undefined);
-                  setPasscodeModalOpen(true);
-                }}
+                onClick={() =>
+                  requirePasscode(() => {
+                    setEditingRecord(null);
+                    setPreselectedMemberId(undefined);
+                    setDonationModalOpen(true);
+                  })
+                }
                 className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-700"
               >
                 <Plus className="h-4 w-4" />
@@ -525,7 +533,7 @@ export function App() {
 
             <button
               type="button"
-              onClick={() => setActiveTab('members')}
+              onClick={() => requirePasscode(() => setActiveTab('members'))}
               className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-medium transition ${
                 activeTab === 'members'
                   ? 'bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200'
@@ -676,10 +684,12 @@ export function App() {
                     <button
                       type="button"
                       onClick={() =>
-                        exportToCsv(
-                          filteredRecords,
-                          data.members,
-                          hasActiveFilters ? 'cpdmsh-donations-filtered' : 'cpdmsh-donations'
+                        requirePasscode(() =>
+                          exportToCsv(
+                            filteredRecords,
+                            data.members,
+                            hasActiveFilters ? 'cpdmsh-donations-filtered' : 'cpdmsh-donations'
+                          )
                         )
                       }
                       disabled={filteredRecords.length === 0}
@@ -788,10 +798,13 @@ export function App() {
                   {data.records.length === 0 && (
                     <button
                       type="button"
-                      onClick={() => {
-                        setPendingMemberIdForDonation(undefined);
-                        setPasscodeModalOpen(true);
-                      }}
+                      onClick={() =>
+                        requirePasscode(() => {
+                          setEditingRecord(null);
+                          setPreselectedMemberId(undefined);
+                          setDonationModalOpen(true);
+                        })
+                      }
                       className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700"
                     >
                       <Plus className="h-4 w-4" />
@@ -847,11 +860,13 @@ export function App() {
                                 <div className="inline-flex items-center gap-1">
                                   <button
                                     type="button"
-                                    onClick={() => {
-                                      setEditingRecord(record);
-                                      setPreselectedMemberId(undefined);
-                                      setDonationModalOpen(true);
-                                    }}
+                                    onClick={() =>
+                                      requirePasscode(() => {
+                                        setEditingRecord(record);
+                                        setPreselectedMemberId(undefined);
+                                        setDonationModalOpen(true);
+                                      })
+                                    }
                                     title="แก้ไข"
                                     className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
                                   >
@@ -859,7 +874,7 @@ export function App() {
                                   </button>
                                   <button
                                     type="button"
-                                    onClick={() => handleDeleteDonation(record)}
+                                    onClick={() => requirePasscode(() => handleDeleteDonation(record))}
                                     title="ลบ"
                                     className="rounded-lg p-1.5 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600"
                                   >
@@ -898,18 +913,20 @@ export function App() {
                             <div className="flex items-center gap-1">
                               <button
                                 type="button"
-                                onClick={() => {
-                                  setEditingRecord(record);
-                                  setPreselectedMemberId(undefined);
-                                  setDonationModalOpen(true);
-                                }}
+                                onClick={() =>
+                                  requirePasscode(() => {
+                                    setEditingRecord(record);
+                                    setPreselectedMemberId(undefined);
+                                    setDonationModalOpen(true);
+                                  })
+                                }
                                 className="rounded-lg px-2 py-1 text-slate-600 hover:bg-slate-100"
                               >
                                 แก้ไข
                               </button>
                               <button
                                 type="button"
-                                onClick={() => handleDeleteDonation(record)}
+                                onClick={() => requirePasscode(() => handleDeleteDonation(record))}
                                 className="rounded-lg px-2 py-1 text-rose-600 hover:bg-rose-50"
                               >
                                 ลบ
@@ -946,7 +963,7 @@ export function App() {
                 <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
-                    onClick={handleResetDefaultMembers}
+                    onClick={() => requirePasscode(handleResetDefaultMembers)}
                     className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 transition hover:bg-slate-50"
                   >
                     <RotateCcw className="h-3.5 w-3.5" />
@@ -954,10 +971,12 @@ export function App() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => {
-                      setEditingMember(null);
-                      setMemberModalOpen(true);
-                    }}
+                    onClick={() =>
+                      requirePasscode(() => {
+                        setEditingMember(null);
+                        setMemberModalOpen(true);
+                      })
+                    }
                     className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white shadow-2xs transition hover:bg-emerald-700"
                   >
                     <UserPlus className="h-3.5 w-3.5" />
@@ -1044,10 +1063,13 @@ export function App() {
                             <div className="inline-flex items-center gap-1">
                               <button
                                 type="button"
-                                onClick={() => {
-                                  setPendingMemberIdForDonation(member.id);
-                                  setPasscodeModalOpen(true);
-                                }}
+                                onClick={() =>
+                                  requirePasscode(() => {
+                                    setEditingRecord(null);
+                                    setPreselectedMemberId(member.id);
+                                    setDonationModalOpen(true);
+                                  })
+                                }
                                 className="inline-flex items-center gap-1 rounded-lg bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-700 transition hover:bg-emerald-100"
                               >
                                 <Plus className="h-3.5 w-3.5" />
@@ -1055,10 +1077,12 @@ export function App() {
                               </button>
                               <button
                                 type="button"
-                                onClick={() => {
-                                  setEditingMember(member);
-                                  setMemberModalOpen(true);
-                                }}
+                                onClick={() =>
+                                  requirePasscode(() => {
+                                    setEditingMember(member);
+                                    setMemberModalOpen(true);
+                                  })
+                                }
                                 title="แก้ไขรายชื่อ"
                                 className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
                               >
@@ -1066,7 +1090,7 @@ export function App() {
                               </button>
                               <button
                                 type="button"
-                                onClick={() => handleDeleteMember(member)}
+                                onClick={() => requirePasscode(() => handleDeleteMember(member))}
                                 title="ลบรายชื่อ"
                                 className="rounded-lg p-1.5 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600"
                               >
@@ -1131,14 +1155,13 @@ export function App() {
         expectedPasscode="1150"
         onClose={() => {
           setPasscodeModalOpen(false);
-          setPendingMemberIdForDonation(undefined);
+          setPendingProtectedAction(null);
         }}
         onSuccess={() => {
           setPasscodeModalOpen(false);
-          setEditingRecord(null);
-          setPreselectedMemberId(pendingMemberIdForDonation);
-          setPendingMemberIdForDonation(undefined);
-          setDonationModalOpen(true);
+          const action = pendingProtectedAction;
+          setPendingProtectedAction(null);
+          action?.();
         }}
       />
 
