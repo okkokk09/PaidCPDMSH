@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
-  Building2,
   Calendar,
   Check,
   Database,
@@ -56,7 +55,6 @@ export function App() {
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
   const [sortOrder, setSortOrder] = useState<'newest' | 'oldest' | 'highest'>('newest');
-  const [showDepartmentSummary, setShowDepartmentSummary] = useState(true);
 
   // Member tab filters
   const [memberSearch, setMemberSearch] = useState('');
@@ -148,38 +146,6 @@ export function App() {
     }
     return map;
   }, [data.records]);
-
-  // Department breakdown
-  const departmentSummary = useMemo(() => {
-    const grouped = new Map<string, { department: string; total: number; count: number; donors: Set<string> }>();
-    for (const r of data.records) {
-      const member = memberMap.get(r.memberId);
-      const dept = member?.department?.trim() || 'ไม่ระบุตำแหน่ง/กลุ่มงาน';
-      const entry = grouped.get(dept) ?? {
-        department: dept,
-        total: 0,
-        count: 0,
-        donors: new Set<string>(),
-      };
-      entry.total += r.amount;
-      entry.count += 1;
-      entry.donors.add(r.memberId);
-      grouped.set(dept, entry);
-    }
-    return Array.from(grouped.values())
-      .map((item) => ({
-        department: item.department,
-        total: item.total,
-        count: item.count,
-        donorCount: item.donors.size,
-      }))
-      .sort((a, b) => b.total - a.total);
-  }, [data.records, memberMap]);
-
-  const maxDeptTotal = useMemo(
-    () => departmentSummary.reduce((max, item) => Math.max(max, item.total), 0),
-    [departmentSummary]
-  );
 
   // Filtered & sorted donation records
   const filteredRecords = useMemo(() => {
@@ -579,66 +545,6 @@ export function App() {
                 </div>
                 <div className="mt-1 text-xs text-slate-500">บุคลากรที่มีการโอนแล้ว</div>
               </div>
-            </section>
-
-            {/* Department Breakdown */}
-            <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-2xs">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2.5">
-                  <Building2 className="h-5 w-5 text-emerald-600" />
-                  <h2 className="text-base font-semibold text-slate-900">
-                    สรุปยอดแยกตามตำแหน่ง / กลุ่มงาน
-                  </h2>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setShowDepartmentSummary((prev) => !prev)}
-                  className="text-xs font-medium text-slate-500 hover:text-slate-800"
-                >
-                  {showDepartmentSummary ? 'ซ่อนสรุป' : 'แสดงสรุป'}
-                </button>
-              </div>
-
-              {showDepartmentSummary && (
-                <div className="mt-4">
-                  {departmentSummary.length === 0 ? (
-                    <p className="py-4 text-center text-sm text-slate-500">
-                      ยังไม่มีข้อมูลการโอน — กดปุ่ม &ldquo;บันทึกการโอน&rdquo; เพื่อเริ่มต้น
-                    </p>
-                  ) : (
-                    <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-                      {departmentSummary.map((item) => {
-                        const pct = maxDeptTotal > 0 ? (item.total / maxDeptTotal) * 100 : 0;
-                        return (
-                          <div
-                            key={item.department}
-                            className="rounded-xl border border-slate-100 bg-slate-50/70 p-3.5"
-                          >
-                            <div className="flex items-start justify-between gap-2 text-sm">
-                              <span className="font-medium text-slate-800">
-                                {item.department}
-                              </span>
-                              <span className="shrink-0 font-semibold text-emerald-700 tabular-nums">
-                                ฿{formatCurrency(item.total)}
-                              </span>
-                            </div>
-                            <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-200">
-                              <div
-                                className="h-full rounded-full bg-emerald-500 transition-all duration-300"
-                                style={{ width: `${Math.max(pct, 4)}%` }}
-                              />
-                            </div>
-                            <div className="mt-1.5 flex justify-between text-[11px] text-slate-500">
-                              <span>ผู้โอน {item.donorCount} คน</span>
-                              <span>{item.count} รายการ</span>
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-              )}
             </section>
 
             {/* Transfer Log Table & Filters */}
