@@ -3,10 +3,12 @@ import {
   Calendar,
   Check,
   Cloud,
+  Copy,
   Database,
   Download,
   Edit3,
   HeartHandshake,
+  Landmark,
   LogOut,
   Pencil,
   Plus,
@@ -679,6 +681,30 @@ export function App() {
                   </span>
                 </div>
                 <div className="mt-1 text-xs text-slate-500">บุคลากรที่มีการโอนแล้ว</div>
+              </div>
+            </section>
+
+            {/* Bank Account Info */}
+            <section className="rounded-2xl border border-emerald-200 bg-emerald-50/70 px-5 py-4 text-center shadow-2xs">
+              <div className="mx-auto flex max-w-2xl flex-col items-center gap-1.5">
+                <div className="inline-flex items-center gap-2 text-sm font-semibold text-emerald-900 sm:text-base">
+                  <Landmark className="h-5 w-5 shrink-0 text-emerald-700" />
+                  <span>โอนเงินบริจาคได้ที่ ธนาคารกสิกรไทย เลขที่บัญชี 1391710437</span>
+                </div>
+                <p className="text-sm font-medium text-emerald-800">
+                  และโปรดแจ้งนายธนกฤต สุธรม
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    void navigator.clipboard?.writeText('1391710437');
+                    showToast('คัดลอกเลขบัญชี 1391710437 แล้ว');
+                  }}
+                  className="mt-1 inline-flex items-center gap-1.5 rounded-lg border border-emerald-300 bg-white px-3 py-1 text-xs font-medium text-emerald-800 transition hover:bg-emerald-100"
+                >
+                  <Copy className="h-3.5 w-3.5" />
+                  คัดลอกเลขบัญชี
+                </button>
               </div>
             </section>
 
