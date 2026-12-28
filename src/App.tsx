@@ -705,7 +705,6 @@ export function App() {
                           <th className="px-5 py-3.5 w-14">ลำดับ</th>
                           <th className="px-5 py-3.5">ผู้โอนบริจาค</th>
                           <th className="px-5 py-3.5 text-right">จำนวนเงิน</th>
-                          <th className="px-5 py-3.5">วันเวลาที่โอน</th>
                           <th className="px-5 py-3.5">หมายเหตุ</th>
                           <th className="px-5 py-3.5 text-right w-28">จัดการ</th>
                         </tr>
@@ -728,9 +727,6 @@ export function App() {
                               </td>
                               <td className="px-5 py-3.5 text-right font-semibold text-emerald-700 tabular-nums">
                                 ฿{formatCurrency(record.amount)}
-                              </td>
-                              <td className="px-5 py-3.5 text-xs text-slate-600 whitespace-nowrap">
-                                {formatThaiDateTime(record.transferredAt)}
                               </td>
                               <td className="px-5 py-3.5 text-xs text-slate-600 max-w-xs">
                                 {record.note ? (
@@ -791,8 +787,7 @@ export function App() {
                               ฿{formatCurrency(record.amount)}
                             </div>
                           </div>
-                          <div className="mt-2 flex items-center justify-between text-xs text-slate-500">
-                            <span>{formatThaiDateTime(record.transferredAt)}</span>
+                          <div className="mt-2 flex items-center justify-end text-xs text-slate-500">
                             <div className="flex items-center gap-1">
                               <button
                                 type="button"

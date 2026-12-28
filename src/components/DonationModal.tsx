@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Check, Search, UserPlus, X } from 'lucide-react';
 import type { DonationRecord, Member } from '../types/donation';
-import { toLocalDateTimeInputValue } from '../utils/storage';
 
 interface DonationModalProps {
   isOpen: boolean;
@@ -32,7 +31,6 @@ export function DonationModal({
   const [memberId, setMemberId] = useState('');
   const [memberSearch, setMemberSearch] = useState('');
   const [amount, setAmount] = useState('');
-  const [transferredAt, setTransferredAt] = useState('');
   const [note, setNote] = useState('');
   const [error, setError] = useState('');
 
@@ -45,12 +43,10 @@ export function DonationModal({
     if (editingRecord) {
       setMemberId(editingRecord.memberId);
       setAmount(String(editingRecord.amount));
-      setTransferredAt(toLocalDateTimeInputValue(editingRecord.transferredAt));
       setNote(editingRecord.note ?? '');
     } else {
       setMemberId(preselectedMemberId ?? '');
       setAmount('');
-      setTransferredAt(toLocalDateTimeInputValue());
       setNote('');
     }
     setMemberSearch('');
@@ -103,15 +99,11 @@ export function DonationModal({
       setError('กรุณาระบุจำนวนเงินที่มากกว่า 0 บาท');
       return;
     }
-    if (!transferredAt) {
-      setError('กรุณาระบุวันและเวลาที่โอน');
-      return;
-    }
 
     onSave({
       memberId,
       amount: Math.round(numericAmount * 100) / 100,
-      transferredAt: new Date(transferredAt).toISOString(),
+      transferredAt: editingRecord?.transferredAt ?? new Date().toISOString(),
       note: note.trim() || undefined,
     });
   };
@@ -125,7 +117,7 @@ export function DonationModal({
               {editingRecord ? 'แก้ไขรายการโอนบริจาค' : 'บันทึกรายการโอนบริจาค'}
             </h2>
             <p className="text-xs text-slate-500">
-              ระบุผู้โอน จำนวนเงิน และวันเวลาตามสลิปโอนเงิน
+              ระบุผู้โอนและจำนวนเงินที่ต้องการบันทึก
             </p>
           </div>
           <button
@@ -276,19 +268,6 @@ export function DonationModal({
                 </button>
               ))}
             </div>
-          </div>
-
-          {/* Transferred At */}
-          <div>
-            <label className="mb-1.5 block text-sm font-medium text-slate-700">
-              วันและเวลาที่โอน <span className="text-rose-500">*</span>
-            </label>
-            <input
-              type="datetime-local"
-              value={transferredAt}
-              onChange={(e) => setTransferredAt(e.target.value)}
-              className="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm text-slate-800 outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20"
-            />
           </div>
 
           {/* Note */}
