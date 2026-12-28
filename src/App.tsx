@@ -692,7 +692,7 @@ export function App() {
                   <span>โอนเงินบริจาคได้ที่ ธนาคารกสิกรไทย เลขที่บัญชี 1391710437</span>
                 </div>
                 <p className="text-sm font-medium text-emerald-800">
-                  และโปรดแจ้งนายธนกฤต สุธรม
+                  และโปรดแจ้งนายธนกฤต สุธรรม ตำแหน่ง นักจัดการงานทั่วไป
                 </p>
                 <button
                   type="button"
