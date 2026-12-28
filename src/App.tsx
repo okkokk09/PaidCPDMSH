@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
-  ArrowDownUp,
   Building2,
   Calendar,
   Check,
@@ -555,7 +554,7 @@ export function App() {
         {activeTab === 'overview' ? (
           <div className="space-y-6">
             {/* KPI Cards */}
-            <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <section className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div className="rounded-2xl border border-emerald-200/80 bg-gradient-to-br from-emerald-600 to-teal-700 p-5 text-white shadow-sm">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-medium text-emerald-100">ยอดบริจาครวมทั้งหมด</span>
@@ -565,17 +564,6 @@ export function App() {
                   ฿{formatCurrency(kpis.totalAmount)}
                 </div>
                 <div className="mt-1 text-xs text-emerald-100">สกุลเงินบาท (THB)</div>
-              </div>
-
-              <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-2xs">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-medium text-slate-500">จำนวนรายการโอน</span>
-                  <ArrowDownUp className="h-5 w-5 text-sky-600" />
-                </div>
-                <div className="mt-2 text-2xl font-bold text-slate-900 tabular-nums sm:text-3xl">
-                  {kpis.totalCount.toLocaleString()}
-                </div>
-                <div className="mt-1 text-xs text-slate-500">รายการที่บันทึกในระบบ</div>
               </div>
 
               <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-2xs">
@@ -590,17 +578,6 @@ export function App() {
                   </span>
                 </div>
                 <div className="mt-1 text-xs text-slate-500">บุคลากรที่มีการโอนแล้ว</div>
-              </div>
-
-              <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-2xs">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-medium text-slate-500">ยอดเฉลี่ยต่อรายการ</span>
-                  <Building2 className="h-5 w-5 text-amber-600" />
-                </div>
-                <div className="mt-2 text-2xl font-bold text-slate-900 tabular-nums sm:text-3xl">
-                  ฿{formatCurrency(kpis.averageAmount)}
-                </div>
-                <div className="mt-1 text-xs text-slate-500">คำนวณจากทุกรายการโอน</div>
               </div>
             </section>
 
