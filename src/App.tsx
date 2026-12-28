@@ -1,11 +1,13 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Calendar,
   Check,
+  Cloud,
   Database,
   Download,
   Edit3,
   HeartHandshake,
+  LogOut,
   Pencil,
   Plus,
   RotateCcw,
@@ -16,13 +18,26 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
+import { onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
 import { BackupModal } from './components/BackupModal';
 import { ConfirmDialog } from './components/ConfirmDialog';
 import { DonationModal } from './components/DonationModal';
 import { MemberModal } from './components/MemberModal';
 import { PasscodeModal } from './components/PasscodeModal';
 import { INITIAL_MEMBERS } from './data/initialMembers';
+import { auth, googleProvider } from './firebase';
 import type { AppData, DonationRecord, ImportMode, Member } from './types/donation';
+import {
+  ADMIN_EMAIL,
+  deleteMemberFromCloud,
+  deleteRecordFromCloud,
+  saveFundTitleToCloud,
+  seedInitialMembersToCloud,
+  subscribeToCloudData,
+  syncImportedDataToCloud,
+  upsertMemberToCloud,
+  upsertRecordToCloud,
+} from './utils/firestoreSync';
 import {
   exportToCsv,
   exportToJson,
@@ -44,6 +59,10 @@ interface ToastState {
 export function App() {
   const [data, setData] = useState<AppData>(() => loadAppData());
   const [activeTab, setActiveTab] = useState<ActiveTab>('overview');
+  const [authUser, setAuthUser] = useState<User | null>(null);
+  const [cloudSynced, setCloudSynced] = useState(false);
+  const [cloudError, setCloudError] = useState<string | null>(null);
+  const isMembersEmptyInCloudRef = useRef(true);
 
   // Fund title inline editing
   const [isEditingTitle, setIsEditingTitle] = useState(false);
@@ -96,8 +115,48 @@ export function App() {
   const [toast, setToast] = useState<ToastState | null>(null);
 
   useEffect(() => {
+    if (window.location.hostname === '127.0.0.1') {
+      const url = new URL(window.location.href);
+      url.hostname = 'localhost';
+      window.location.replace(url.toString());
+    }
+  }, []);
+
+  useEffect(() => {
     saveAppData(data);
   }, [data]);
+
+  useEffect(() => {
+    const unsubAuth = onAuthStateChanged(auth, (user) => {
+      setAuthUser(user);
+    });
+    const unsubCloud = subscribeToCloudData({
+      onFundUpdate: (fundTitle, updatedAt) => {
+        setCloudSynced(true);
+        setCloudError(null);
+        setData((prev) => ({ ...prev, fundTitle, updatedAt }));
+      },
+      onMembersUpdate: (members, isEmptyInCloud) => {
+        setCloudSynced(true);
+        setCloudError(null);
+        isMembersEmptyInCloudRef.current = isEmptyInCloud;
+        setData((prev) => ({ ...prev, members }));
+      },
+      onRecordsUpdate: (records) => {
+        setCloudSynced(true);
+        setCloudError(null);
+        setData((prev) => ({ ...prev, records }));
+      },
+      onError: (err) => {
+        console.error('Cloud sync error:', err);
+        setCloudError('ไม่สามารถเชื่อมต่อฐานข้อมูลคลาวด์ได้ชั่วคราว');
+      },
+    });
+    return () => {
+      unsubAuth();
+      unsubCloud();
+    };
+  }, []);
 
   const showToast = (message: string) => {
     const id = Date.now();
@@ -105,6 +164,30 @@ export function App() {
     setTimeout(() => {
       setToast((prev) => (prev?.id === id ? null : prev));
     }, 3200);
+  };
+
+  const ensureAdminSignIn = async (): Promise<boolean> => {
+    try {
+      let user = auth.currentUser;
+      if (!user) {
+        const cred = await signInWithPopup(auth, googleProvider);
+        user = cred.user;
+      }
+      if (!user || user.email !== ADMIN_EMAIL) {
+        await signOut(auth);
+        showToast(`กรุณาเข้าสู่ระบบด้วยบัญชี ${ADMIN_EMAIL} เพื่อบันทึกข้อมูล`);
+        return false;
+      }
+      if (isMembersEmptyInCloudRef.current) {
+        await seedInitialMembersToCloud(data.members, data.fundTitle);
+        isMembersEmptyInCloudRef.current = false;
+      }
+      return true;
+    } catch (err) {
+      console.error('Sign-in error:', err);
+      showToast('กรุณาเข้าสู่ระบบ Google เพื่อบันทึกข้อมูลขึ้นคลาวด์');
+      return false;
+    }
   };
 
   const memberMap = useMemo(
@@ -216,11 +299,14 @@ export function App() {
     setIsEditingTitle(true);
   };
 
-  const handleSaveTitle = () => {
+  const handleSaveTitle = async () => {
     const trimmed = titleDraft.trim();
     if (trimmed) {
+      const ok = await ensureAdminSignIn();
+      if (!ok) return;
       setData((prev) => ({ ...prev, fundTitle: trimmed }));
-      showToast('อัปเดตชื่อกองทุนแล้ว');
+      await saveFundTitleToCloud(trimmed);
+      showToast('อัปเดตชื่อกองทุนบนคลาวด์แล้ว');
     }
     setIsEditingTitle(false);
   };
@@ -235,32 +321,39 @@ export function App() {
       ...prev,
       members: [...prev.members, newMember],
     }));
+    void (async () => {
+      const ok = await ensureAdminSignIn();
+      if (ok) {
+        await upsertMemberToCloud(newMember);
+      }
+    })();
     showToast(`เพิ่มรายชื่อ "${fullName}" แล้ว`);
     return newMember;
   };
 
-  const handleSaveDonation = (payload: {
+  const handleSaveDonation = async (payload: {
     memberId: string;
     amount: number;
     transferredAt: string;
     note?: string;
   }) => {
+    const ok = await ensureAdminSignIn();
+    if (!ok) return;
+
     if (editingRecord) {
+      const updated: DonationRecord = {
+        ...editingRecord,
+        memberId: payload.memberId,
+        amount: payload.amount,
+        transferredAt: payload.transferredAt,
+        note: payload.note,
+      };
       setData((prev) => ({
         ...prev,
-        records: prev.records.map((r) =>
-          r.id === editingRecord.id
-            ? {
-                ...r,
-                memberId: payload.memberId,
-                amount: payload.amount,
-                transferredAt: payload.transferredAt,
-                note: payload.note,
-              }
-            : r
-        ),
+        records: prev.records.map((r) => (r.id === editingRecord.id ? updated : r)),
       }));
-      showToast('แก้ไขรายการโอนเรียบร้อยแล้ว');
+      await upsertRecordToCloud(updated);
+      showToast('แก้ไขรายการโอนบนคลาวด์เรียบร้อยแล้ว');
     } else {
       const newRecord: DonationRecord = {
         id: generateId('tx'),
@@ -274,7 +367,8 @@ export function App() {
         ...prev,
         records: [newRecord, ...prev.records],
       }));
-      showToast('บันทึกรายการโอนเรียบร้อยแล้ว');
+      await upsertRecordToCloud(newRecord);
+      showToast('บันทึกรายการโอนขึ้นคลาวด์เรียบร้อยแล้ว');
     }
     setDonationModalOpen(false);
     setEditingRecord(null);
@@ -289,27 +383,35 @@ export function App() {
       message: `ต้องการลบรายการโอนของ "${member?.fullName ?? 'ไม่พบรายชื่อ'}" จำนวน ${formatCurrency(record.amount)} บาท ใช่หรือไม่?`,
       confirmLabel: 'ลบรายการ',
       variant: 'danger',
-      onConfirm: () => {
+      onConfirm: async () => {
+        const ok = await ensureAdminSignIn();
+        if (!ok) return;
         setData((prev) => ({
           ...prev,
           records: prev.records.filter((r) => r.id !== record.id),
         }));
         setConfirmState((prev) => ({ ...prev, isOpen: false }));
+        await deleteRecordFromCloud(record.id);
         showToast('ลบรายการโอนแล้ว');
       },
     });
   };
 
-  const handleSaveMember = (payload: { fullName: string; department?: string }) => {
+  const handleSaveMember = async (payload: { fullName: string; department?: string }) => {
+    const ok = await ensureAdminSignIn();
+    if (!ok) return;
+
     if (editingMember) {
+      const updated: Member = {
+        ...editingMember,
+        fullName: payload.fullName,
+        department: payload.department,
+      };
       setData((prev) => ({
         ...prev,
-        members: prev.members.map((m) =>
-          m.id === editingMember.id
-            ? { ...m, fullName: payload.fullName, department: payload.department }
-            : m
-        ),
+        members: prev.members.map((m) => (m.id === editingMember.id ? updated : m)),
       }));
+      await upsertMemberToCloud(updated);
       showToast('แก้ไขข้อมูลบุคลากรแล้ว');
     } else {
       const newMember: Member = {
@@ -321,6 +423,7 @@ export function App() {
         ...prev,
         members: [...prev.members, newMember],
       }));
+      await upsertMemberToCloud(newMember);
       showToast(`เพิ่มรายชื่อ "${payload.fullName}" แล้ว`);
     }
     setMemberModalOpen(false);
@@ -328,10 +431,10 @@ export function App() {
   };
 
   const handleDeleteMember = (member: Member) => {
-    const linkedCount = data.records.filter((r) => r.memberId === member.id).length;
+    const linkedIds = data.records.filter((r) => r.memberId === member.id).map((r) => r.id);
     const message =
-      linkedCount > 0
-        ? `บุคลากร "${member.fullName}" มีประวัติการโอนอยู่ ${linkedCount} รายการ หากลบรายชื่อนี้ รายการโอนที่เกี่ยวข้องจะถูกลบออกด้วย ต้องการดำเนินการต่อหรือไม่?`
+      linkedIds.length > 0
+        ? `บุคลากร "${member.fullName}" มีประวัติการโอนอยู่ ${linkedIds.length} รายการ หากลบรายชื่อนี้ รายการโอนที่เกี่ยวข้องจะถูกลบออกด้วย ต้องการดำเนินการต่อหรือไม่?`
         : `ต้องการลบรายชื่อ "${member.fullName}" ออกจากระบบใช่หรือไม่?`;
 
     setConfirmState({
@@ -340,13 +443,16 @@ export function App() {
       message,
       confirmLabel: 'ลบรายชื่อ',
       variant: 'danger',
-      onConfirm: () => {
+      onConfirm: async () => {
+        const ok = await ensureAdminSignIn();
+        if (!ok) return;
         setData((prev) => ({
           ...prev,
           members: prev.members.filter((m) => m.id !== member.id),
           records: prev.records.filter((r) => r.memberId !== member.id),
         }));
         setConfirmState((prev) => ({ ...prev, isOpen: false }));
+        await deleteMemberFromCloud(member.id, linkedIds);
         showToast('ลบรายชื่อบุคลากรแล้ว');
       },
     });
@@ -360,32 +466,34 @@ export function App() {
         'ระบบจะกู้คืนรายชื่อบุคลากรเริ่มต้น 44 ท่าน (สำนักงานสหกรณ์จังหวัดแม่ฮ่องสอน) โดยยังคงรายการโอนเดิมที่เชื่อมโยงไว้ ต้องการดำเนินการต่อหรือไม่?',
       confirmLabel: 'รีเซ็ตรายชื่อ',
       variant: 'warning',
-      onConfirm: () => {
-        setData((prev) => {
-          const existingMap = new Map(prev.members.map((m) => [m.id, m]));
-          for (const initial of INITIAL_MEMBERS) {
-            existingMap.set(initial.id, { ...initial });
-          }
-          const customMembers = prev.members.filter(
-            (m) => !INITIAL_MEMBERS.some((init) => init.id === m.id)
-          );
-          return {
-            ...prev,
-            members: [...INITIAL_MEMBERS.map((m) => ({ ...m })), ...customMembers],
-          };
-        });
+      onConfirm: async () => {
+        const ok = await ensureAdminSignIn();
+        if (!ok) return;
+        const customMembers = data.members.filter(
+          (m) => !INITIAL_MEMBERS.some((init) => init.id === m.id)
+        );
+        const restoredMembers = [...INITIAL_MEMBERS.map((m) => ({ ...m })), ...customMembers];
+        setData((prev) => ({
+          ...prev,
+          members: restoredMembers,
+        }));
         setConfirmState((prev) => ({ ...prev, isOpen: false }));
+        await seedInitialMembersToCloud(restoredMembers, data.fundTitle);
         showToast('กู้คืนรายชื่อบุคลากรเริ่มต้น 44 ท่านแล้ว');
       },
     });
   };
 
-  const handleImportJson = (incoming: AppData, mode: ImportMode) => {
-    setData((prev) => mergeAppData(prev, incoming, mode));
+  const handleImportJson = async (incoming: AppData, mode: ImportMode) => {
+    const ok = await ensureAdminSignIn();
+    if (!ok) return;
+    const nextData = mergeAppData(data, incoming, mode);
+    setData(nextData);
+    await syncImportedDataToCloud(incoming, data, mode);
     showToast(
       mode === 'replace'
-        ? 'นำเข้าและเขียนทับข้อมูลทั้งหมดเรียบร้อยแล้ว'
-        : 'นำเข้าและรวมข้อมูลเรียบร้อยแล้ว'
+        ? 'นำเข้าและเขียนทับข้อมูลบนคลาวด์เรียบร้อยแล้ว'
+        : 'นำเข้าและรวมข้อมูลขึ้นคลาวด์เรียบร้อยแล้ว'
     );
   };
 
@@ -445,10 +553,37 @@ export function App() {
                     </button>
                   </div>
                 )}
-                <p className="mt-0.5 text-xs text-slate-500">
-                  ระบบบันทึกและติดตามยอดโอนบริจาคภายในหน่วยงาน • บุคลากร {data.members.length} ท่าน •
-                  อัปเดตล่าสุด {formatThaiDateTime(data.updatedAt)}
-                </p>
+                <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-slate-500">
+                  <span>
+                    บุคลากร {data.members.length} ท่าน • อัปเดตล่าสุด {formatThaiDateTime(data.updatedAt)}
+                  </span>
+                  <span
+                    className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                      cloudError
+                        ? 'bg-rose-50 text-rose-700'
+                        : cloudSynced
+                          ? 'bg-emerald-50 text-emerald-700'
+                          : 'bg-slate-100 text-slate-600'
+                    }`}
+                  >
+                    <Cloud className="h-3 w-3" />
+                    {cloudError ? cloudError : cloudSynced ? 'ซิงก์คลาวด์ทุกเครื่อง' : 'กำลังเชื่อมต่อคลาวด์...'}
+                  </span>
+                  {authUser?.email === ADMIN_EMAIL && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void signOut(auth);
+                        showToast('ออกจากระบบผู้ดูแลแล้ว');
+                      }}
+                      className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600 hover:bg-slate-200"
+                      title={`เข้าสู่ระบบในนาม ${authUser.email}`}
+                    >
+                      <LogOut className="h-3 w-3" />
+                      ผู้ดูแลระบบ
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
 

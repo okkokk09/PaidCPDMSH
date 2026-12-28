@@ -1,0 +1,90 @@
+rules_version = '2';
+
+// Assumed Data Model:
+// - Collection settings/fund -> fields: fundTitle (string, 1..200), updatedAt (string, 1..64)
+// - Collection members/{memberId} -> fields: id (string, 1..100), fullName (string, 1..150), department (optional string, <= 200)
+// - Collection records/{recordId} -> fields: id (string, 1..100), memberId (string, 1..100), amount (number > 0), transferredAt (string, 1..64), note (optional string, <= 500), createdAt (string, 1..64)
+// Access Matrix:
+// - settings, members, records -> get, list: public (shared office donation dashboard); create, update, delete: admin only (thanakitsutham1@gmail.com with verified email)
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isAuthenticated()
+        && request.auth.token.email == 'thanakitsutham1@gmail.com'
+        && request.auth.token.email_verified == true;
+    }
+
+    function isValidFundSetting(data) {
+      return data.keys().hasAll(['fundTitle', 'updatedAt'])
+        && data.keys().hasOnly(['fundTitle', 'updatedAt'])
+        && data.fundTitle is string
+        && data.fundTitle.size() >= 1
+        && data.fundTitle.size() <= 200
+        && data.updatedAt is string
+        && data.updatedAt.size() >= 1
+        && data.updatedAt.size() <= 64;
+    }
+
+    function isValidMember(data, memberId) {
+      return data.keys().hasAll(['id', 'fullName'])
+        && data.keys().hasOnly(['id', 'fullName', 'department'])
+        && data.id is string
+        && data.id == memberId
+        && data.id.size() >= 1
+        && data.id.size() <= 100
+        && data.fullName is string
+        && data.fullName.size() >= 1
+        && data.fullName.size() <= 150
+        && (!('department' in data) || (data.department is string && data.department.size() <= 200));
+    }
+
+    function isValidRecord(data, recordId) {
+      return data.keys().hasAll(['id', 'memberId', 'amount', 'transferredAt', 'createdAt'])
+        && data.keys().hasOnly(['id', 'memberId', 'amount', 'transferredAt', 'note', 'createdAt'])
+        && data.id is string
+        && data.id == recordId
+        && data.id.size() >= 1
+        && data.id.size() <= 100
+        && data.memberId is string
+        && data.memberId.size() >= 1
+        && data.memberId.size() <= 100
+        && data.amount is number
+        && data.amount > 0
+        && data.amount <= 100000000
+        && data.transferredAt is string
+        && data.transferredAt.size() >= 1
+        && data.transferredAt.size() <= 64
+        && data.createdAt is string
+        && data.createdAt.size() >= 1
+        && data.createdAt.size() <= 64
+        && (!('note' in data) || (data.note is string && data.note.size() <= 500));
+    }
+
+    match /settings/{settingId} {
+      allow get, list: if settingId == 'fund';
+      allow create, update: if isAdmin() && settingId == 'fund' && isValidFundSetting(request.resource.data);
+      allow delete: if isAdmin() && settingId == 'fund';
+    }
+
+    match /members/{memberId} {
+      allow get, list: if true;
+      allow create, update: if isAdmin() && isValidMember(request.resource.data, memberId);
+      allow delete: if isAdmin();
+    }
+
+    match /records/{recordId} {
+      allow get, list: if true;
+      allow create, update: if isAdmin() && isValidRecord(request.resource.data, recordId);
+      allow delete: if isAdmin();
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
