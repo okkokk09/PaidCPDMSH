@@ -22,6 +22,7 @@ import { BackupModal } from './components/BackupModal';
 import { ConfirmDialog } from './components/ConfirmDialog';
 import { DonationModal } from './components/DonationModal';
 import { MemberModal } from './components/MemberModal';
+import { PasscodeModal } from './components/PasscodeModal';
 import { INITIAL_MEMBERS } from './data/initialMembers';
 import type { AppData, DonationRecord, ImportMode, Member } from './types/donation';
 import {
@@ -66,6 +67,8 @@ export function App() {
   const [donationModalOpen, setDonationModalOpen] = useState(false);
   const [editingRecord, setEditingRecord] = useState<DonationRecord | null>(null);
   const [preselectedMemberId, setPreselectedMemberId] = useState<string | undefined>(undefined);
+  const [passcodeModalOpen, setPasscodeModalOpen] = useState(false);
+  const [pendingMemberIdForDonation, setPendingMemberIdForDonation] = useState<string | undefined>(undefined);
 
   const [memberModalOpen, setMemberModalOpen] = useState(false);
   const [editingMember, setEditingMember] = useState<Member | null>(null);
@@ -491,9 +494,8 @@ export function App() {
               <button
                 type="button"
                 onClick={() => {
-                  setEditingRecord(null);
-                  setPreselectedMemberId(undefined);
-                  setDonationModalOpen(true);
+                  setPendingMemberIdForDonation(undefined);
+                  setPasscodeModalOpen(true);
                 }}
                 className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-700"
               >
@@ -787,9 +789,8 @@ export function App() {
                     <button
                       type="button"
                       onClick={() => {
-                        setEditingRecord(null);
-                        setPreselectedMemberId(undefined);
-                        setDonationModalOpen(true);
+                        setPendingMemberIdForDonation(undefined);
+                        setPasscodeModalOpen(true);
                       }}
                       className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700"
                     >
@@ -1044,9 +1045,8 @@ export function App() {
                               <button
                                 type="button"
                                 onClick={() => {
-                                  setEditingRecord(null);
-                                  setPreselectedMemberId(member.id);
-                                  setDonationModalOpen(true);
+                                  setPendingMemberIdForDonation(member.id);
+                                  setPasscodeModalOpen(true);
                                 }}
                                 className="inline-flex items-center gap-1 rounded-lg bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-700 transition hover:bg-emerald-100"
                               >
@@ -1124,6 +1124,22 @@ export function App() {
           showToast('ส่งออกไฟล์ CSV (สำหรับ Excel) แล้ว');
         }}
         onImportJson={handleImportJson}
+      />
+
+      <PasscodeModal
+        isOpen={passcodeModalOpen}
+        expectedPasscode="1150"
+        onClose={() => {
+          setPasscodeModalOpen(false);
+          setPendingMemberIdForDonation(undefined);
+        }}
+        onSuccess={() => {
+          setPasscodeModalOpen(false);
+          setEditingRecord(null);
+          setPreselectedMemberId(pendingMemberIdForDonation);
+          setPendingMemberIdForDonation(undefined);
+          setDonationModalOpen(true);
+        }}
       />
 
       <ConfirmDialog
